@@ -43,6 +43,19 @@ def main(page: ft.Page):
                             automation_bot.process_member(row['nome'], row['processo'], chamber_acronym, month_info)
                             
                         update_status_callback("✅ Automação finalizada com sucesso!")
+                        
+                        # Popup final
+                        import tkinter as tk
+                        from tkinter import messagebox
+                        root2 = tk.Tk()
+                        root2.withdraw()
+                        root2.attributes('-topmost', True)
+                        messagebox.showinfo(
+                            "Concluído", 
+                            "A automação do MANI processou todos os nomes da planilha com sucesso!", 
+                            parent=root2
+                        )
+                        root2.destroy()
 
                     # Exibe modal de Tkinter pedindo login (bloqueia essa thread até clicar em OK)
                     import tkinter as tk

@@ -136,6 +136,7 @@ class SEIAutomation:
         
         try:
             # 1. Clicar em Incluir Documento
+            time.sleep(6)
             if not self.click_anywhere(By.XPATH, "//a[contains(@href, 'documento_escolher_tipo') or img[contains(@alt, 'Incluir Documento')]]", timeout=10):
                 self.update_status("Erro: Botão Incluir Documento não encontrado!")
                 return
@@ -218,6 +219,7 @@ class SEIAutomation:
         self.update_status("Incluindo Comando de Liberação...")
         try:
             # 1. Clicar em Incluir Documento
+            time.sleep(6)
             if not self.click_anywhere(By.XPATH, "//a[contains(@href, 'documento_escolher_tipo') or img[contains(@alt, 'Incluir Documento')]]", timeout=10):
                 self.update_status("Erro: Botão Incluir Documento não encontrado!")
                 return
@@ -493,15 +495,9 @@ class SEIAutomation:
 
     def type_and_select_document_type(self, doc_type, timeout=10):
         """
-        Simula a digitação do tipo de documento usando pyautogui (nível de SO),
-        que funciona independentemente de foco de iframe ou Selenium.
+        Interage diretamente com o campo txtFiltro via Selenium e clica na opção correspondente,
+        garantindo estabilidade sem depender do foco do sistema operacional.
         """
-        import pyautogui
-        import pyperclip
-        
-        # Garante que o driver está focado na janela do Chrome
-        self.driver.switch_to.default_content()
-        
         # Aguarda o txtFiltro aparecer em qualquer frame da página
         end_time = time.time() + timeout
         found = False
@@ -516,20 +512,64 @@ class SEIAutomation:
             self.update_status(f"Erro: campo txtFiltro não carregou para '{doc_type}'!")
             return False
         
-        # Pequena pausa para garantir que o campo esteja pronto
-        time.sleep(0.5)
-        
-        # Usa pyperclip + Ctrl+V para evitar problemas de acento com typewrite
-        pyperclip.copy(doc_type)
-        pyautogui.hotkey('ctrl', 'v')
-        time.sleep(1.5)  # Aguarda o filtro reagir
-        
-        pyautogui.press('down')
-        time.sleep(0.5)
-        pyautogui.press('enter')
-        time.sleep(1)
-        
-        return True
+        try:
+            # Já estamos no frame do txtFiltro, então localizamos o campo
+            txt_filtro = self.driver.find_element(By.ID, "txtFiltro")
+            
+            # Rola para garantir que o elemento está visível, limpa e clica
+            self.driver.execute_script("arguments[0].scrollIntoView(true);", txt_filtro)
+            txt_filtro.clear()
+            txt_filtro.click()
+            time.sleep(0.5)
+            
+            # Envia o texto diretamente para o input HTML (livre de instabilidades de OS)
+            txt_filtro.send_keys(doc_type)
+            self.update_status(f"Digitado '{doc_type}' no filtro. Aguardando filtragem...")
+            time.sleep(2.0)  # Aguarda o SEI filtrar a tabela (um pouco mais de tempo)
+            
+            clicked = False
+            # O SEI tem uma tabela de documentos. Vamos buscar todos os links da página
+            links = self.driver.find_elements(By.TAG_NAME, "a")
+            
+            # Tenta encontrar o link com o texto exato ou parcial
+            for link in links:
+                try:
+                    if link.is_displayed():
+                        text = link.text.strip().lower()
+                        if text and doc_type.lower() in text:
+                            self.driver.execute_script("arguments[0].scrollIntoView(true);", link)
+                            self.driver.execute_script("arguments[0].click();", link)
+                            clicked = True
+                            break
+                except:
+                    pass
+                    
+            if not clicked:
+                self.update_status("Link com texto não encontrado, tentando clicar no primeiro link visível da tabela...")
+                # Tenta pegar o primeiro link visível dentro de qualquer tabela
+                table_links = self.driver.find_elements(By.CSS_SELECTOR, "table tr a")
+                for link in table_links:
+                    try:
+                        if link.is_displayed():
+                            self.driver.execute_script("arguments[0].scrollIntoView(true);", link)
+                            self.driver.execute_script("arguments[0].click();", link)
+                            clicked = True
+                            break
+                    except:
+                        pass
+            
+            if not clicked:
+                self.update_status("Nenhum link pôde ser clicado. Tentando o fallback de teclado.")
+                txt_filtro.send_keys(Keys.TAB)
+                time.sleep(0.5)
+                self.driver.switch_to.active_element.send_keys(Keys.ENTER)
+                
+            time.sleep(1.5)
+            return True
+            
+        except Exception as e:
+            self.update_status(f"Erro ao interagir com txtFiltro: {e}")
+            return False
         
     def close(self):
         if self.driver:
